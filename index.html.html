@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LPT Attribution Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #ffffff; --bg2: #f5f5f3; --bg3: #eeece6;
+    --text: #1a1a1a; --text2: #6b6b6b; --text3: #9a9a9a;
+    --border: rgba(0,0,0,0.12); --border2: rgba(0,0,0,0.22);
+    --radius: 10px; --radius-lg: 14px;
+    --blue: #185FA5; --red: #E24B4A; --amber: #BA7517;
+    --teal: #0F6E56; --green: #3B6D11; --purple: #534AB7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: var(--bg3); color: var(--text); font-size: 14px; min-height: 100vh; }
+  .page { max-width: 1200px; margin: 0 auto; padding: 2rem 1.5rem; }
+  .hdr { margin-bottom: 2rem; }
+  .hdr h1 { font-size: 24px; font-weight: 600; color: var(--text); margin-bottom: 4px; letter-spacing: -0.3px; }
+  .hdr p { font-size: 13px; color: var(--text2); }
+  .hdr-row { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 1rem; }
+  .logo-chip { background: var(--blue); color: #fff; font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px; letter-spacing: .5px; text-transform: uppercase; }
+
+  /* Upload */
+  .upload-zone { border: 2px dashed var(--border2); border-radius: var(--radius-lg); padding: 2.5rem; text-align: center; cursor: pointer; background: var(--bg); margin-bottom: 2rem; transition: all .15s; }
+  .upload-zone:hover, .upload-zone.drag { border-color: var(--blue); background: #EBF3FB; }
+  .upload-icon { font-size: 36px; margin-bottom: 10px; }
+  .upload-zone h3 { font-size: 15px; font-weight: 600; margin-bottom: 4px; }
+  .upload-zone p { font-size: 13px; color: var(--text2); }
+  #fileInput { display: none; }
+  .upload-status { display: inline-flex; align-items: center; gap: 8px; background: #EAF3DE; border: 1px solid #C0DD97; border-radius: var(--radius); padding: 8px 14px; font-size: 13px; color: #27500A; margin-top: 12px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 1.5rem; border-bottom: 1.5px solid var(--border); padding-bottom: 0; overflow-x: auto; }
+  .tab { padding: 9px 18px; font-size: 13px; font-weight: 500; cursor: pointer; border-radius: var(--radius) var(--radius) 0 0; color: var(--text2); border: none; background: none; transition: all .15s; white-space: nowrap; }
+  .tab.active { color: var(--blue); background: var(--bg); border: 1.5px solid var(--border); border-bottom: 2px solid var(--bg); margin-bottom: -1.5px; }
+  .tab:hover:not(.active) { background: var(--bg2); color: var(--text); }
+  .panel { display: none; } .panel.active { display: block; }
+
+  /* Cards */
+  .card { background: var(--bg); border-radius: var(--radius-lg); border: 1px solid var(--border); padding: 1.25rem 1.5rem; margin-bottom: 1.5rem; }
+  .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 12px; margin-bottom: 1.5rem; }
+  .stat-card { background: var(--bg); border: 1px solid var(--border); border-radius: var(--radius-lg); padding: 14px 18px; }
+  .stat-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: .5px; margin-bottom: 6px; }
+  .stat-value { font-size: 26px; font-weight: 700; line-height: 1; }
+  .stat-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+  .s-red { color: var(--red); } .s-amber { color: var(--amber); } .s-blue { color: var(--blue); }
+  .s-teal { color: var(--teal); } .s-green { color: var(--green); }
+
+  /* Section title */
+  .sec-title { font-size: 14px; font-weight: 600; color: var(--text); margin-bottom: 12px; }
+  .sec-sub { font-size: 12px; color: var(--text2); margin-bottom: 1rem; }
+
+  /* Bars */
+  .bar-row { display: grid; grid-template-columns: 175px 1fr 75px 58px; gap: 10px; align-items: center; margin-bottom: 9px; }
+  .bar-label { font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text); }
+  .bar-track { height: 10px; background: var(--bg2); border-radius: 20px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 20px; transition: width .4s ease; }
+  .bar-count { font-size: 12px; font-weight: 600; text-align: right; color: var(--text); }
+  .bar-pct { font-size: 11px; text-align: right; color: var(--text2); }
+
+  /* Grid 2 */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem; }
+  @media(max-width: 700px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* Controls */
+  .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 1rem; }
+  select, .btn { font-size: 13px; padding: 8px 12px; border: 1px solid var(--border2); border-radius: var(--radius); background: var(--bg); color: var(--text); cursor: pointer; font-family: inherit; }
+  select:hover, .btn:hover { border-color: var(--blue); }
+  .btn-dl { background: var(--blue); color: #fff; border-color: var(--blue); font-weight: 500; }
+  .btn-dl:hover { background: #0C447C; border-color: #0C447C; }
+  .row-count { margin-left: auto; font-size: 12px; color: var(--text2); }
+
+  /* Table */
+  .tbl-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg); }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { background: var(--bg2); padding: 10px 12px; text-align: left; font-weight: 600; font-size: 11px; color: var(--text2); border-bottom: 1px solid var(--border); white-space: nowrap; text-transform: uppercase; letter-spacing: .3px; }
+  td { padding: 9px 12px; border-bottom: 1px solid var(--border); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 180px; }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: #F7F6F2; }
+
+  /* Badge */
+  .badge { display: inline-block; padding: 3px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+  .b-red { background: #FCEBEB; color: #A32D2D; }
+  .b-amber { background: #FAEEDA; color: #854F0B; }
+  .b-blue { background: #E6F1FB; color: #185FA5; }
+  .b-teal { background: #E1F5EE; color: #0F6E56; }
+  .b-gray { background: #F1EFE8; color: #5F5E5A; }
+
+  /* Pagination */
+  .pg { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 1rem; font-size: 12px; color: var(--text2); }
+
+  /* Logic pills */
+  .logic-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin-bottom: 1.5rem; }
+  .logic-pill { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; background: var(--bg); }
+  .logic-pill strong { display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .4px; margin-bottom: 4px; }
+  .logic-pill span { font-size: 12px; color: var(--text2); line-height: 1.5; }
+  .lp-red strong { color: var(--red); border-left: 3px solid var(--red); padding-left: 8px; }
+  .lp-amber strong { color: var(--amber); border-left: 3px solid var(--amber); padding-left: 8px; }
+  .lp-blue strong { color: var(--blue); border-left: 3px solid var(--blue); padding-left: 8px; }
+  .lp-teal strong { color: var(--teal); border-left: 3px solid var(--teal); padding-left: 8px; }
+
+  /* Empty */
+  .empty { text-align: center; padding: 3rem; color: var(--text2); font-size: 14px; }
+
+  /* Debug */
+  .debug { font-size: 11px; color: var(--text2); background: var(--bg2); border: 1px solid var(--border); padding: 8px 12px; border-radius: var(--radius); margin-bottom: 1rem; word-break: break-all; }
+
+  /* Main hidden */
+  #main { display: none; }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <div class="hdr">
+    <div class="hdr-row">
+      <div>
+        <h1>LPT Attribution Dashboard</h1>
+        <p>Upload your logistics file — delay remarks auto-attributed per LPT logic</p>
+      </div>
+      <span class="logo-chip">LPT Analytics</span>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept=".xlsx,.xls,.csv">
+  <div class="upload-zone" id="dropZone">
+    <div class="upload-icon">📂</div>
+    <h3>Click to upload or drag & drop</h3>
+    <p>Supports .xlsx, .xls, .csv — your data never leaves this browser</p>
+    <div id="uploadStatus" style="display:none" class="upload-status">✅ <span id="uploadMsg"></span></div>
+  </div>
+
+  <div id="main">
+    <div id="debugInfo" class="debug" style="display:none"></div>
+
+    <div class="tabs">
+      <button class="tab active" onclick="showTab(this,'overview')">📊 Overview</button>
+      <button class="tab" onclick="showTab(this,'top10')">🏆 Top 10 ADCs</button>
+      <button class="tab" onclick="showTab(this,'zone')">🗺️ Zone View</button>
+      <button class="tab" onclick="showTab(this,'pod')">📦 POD View</button>
+      <button class="tab" onclick="showTab(this,'detail')">📋 Detail Table</button>
+    </div>
+
+    <!-- OVERVIEW -->
+    <div id="tab-overview" class="panel active">
+      <div class="stats-grid" id="statsGrid"></div>
+      <div class="grid2">
+        <div>
+          <div class="sec-title">Delay remarks breakdown</div>
+          <div class="card"><div id="overviewBars"></div></div>
+        </div>
+        <div>
+          <div class="sec-title">Attribution logic reference</div>
+          <div class="logic-grid" id="logicPills" style="grid-template-columns:1fr"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP 10 ADCs -->
+    <div id="tab-top10" class="panel">
+      <div class="grid2">
+        <div>
+          <div class="sec-title">Top 10 ADCs — highest delay count</div>
+          <div class="sec-sub">ADCs contributing most to overall delays</div>
+          <div class="card"><div id="top10DelayBars"></div></div>
+        </div>
+        <div>
+          <div class="sec-title">Top 10 ADCs — most frequent shipments</div>
+          <div class="sec-sub">ADCs with highest shipment volume</div>
+          <div class="card"><div id="top10FreqBars"></div></div>
+        </div>
+      </div>
+      <div class="sec-title">Top 10 ADCs — full remark breakdown</div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>ADC</th><th>Total</th><th>Not Connected</th><th>ADC Delay</th><th>Late Inscan</th><th>Design Issue</th><th>On Time</th><th>Delay %</th></tr></thead>
+        <tbody id="top10Tbody"></tbody>
+      </table></div>
+    </div>
+
+    <!-- ZONE VIEW -->
+    <div id="tab-zone" class="panel">
+      <div class="sec-title">Zone-wise delay count & % of overall</div>
+      <div class="card"><div id="zoneBars"></div></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>Zone</th><th>Total</th><th>Not Connected</th><th>ADC Delay</th><th>Late Inscan</th><th>Design Issue</th><th>On Time</th><th>Delay %</th><th>% of Overall</th></tr></thead>
+        <tbody id="zoneTbody"></tbody>
+      </table></div>
+    </div>
+
+    <!-- POD VIEW -->
+    <div id="tab-pod" class="panel">
+      <div class="sec-title">POD-wise delay count & % of overall</div>
+      <div class="card"><div id="podBars"></div></div>
+      <div class="tbl-wrap"><table>
+        <thead><tr><th>POD</th><th>Total</th><th>Not Connected</th><th>ADC Delay</th><th>Late Inscan</th><th>Design Issue</th><th>On Time</th><th>Delay %</th><th>% of Overall</th></tr></thead>
+        <tbody id="podTbody"></tbody>
+      </table></div>
+    </div>
+
+    <!-- DETAIL TABLE -->
+    <div id="tab-detail" class="panel">
+      <div class="controls">
+        <select id="remarkFilter">
+          <option value="">All remarks</option>
+          <option>Not Connected by ADC</option>
+          <option>Delay in connection by ADC</option>
+          <option>Late Inscan at LM HUB</option>
+          <option>Design Issue</option>
+          <option>On Time</option>
+        </select>
+        <select id="dcFilter"><option value="">All DCs</option></select>
+        <select id="zoneFilter"><option value="">All Zones</option></select>
+        <select id="podFilter"><option value="">All PODs</option></select>
+        <button class="btn btn-dl" id="downloadBtn">⬇ Download Excel</button>
+        <span class="row-count" id="rowCount"></span>
+      </div>
+      <div class="tbl-wrap">
+        <table><thead><tr>
+          <th>AWB</th><th>LPT date</th><th>DC (ADC)</th><th>Dest Hub</th><th>Zone</th><th>POD</th>
+          <th>Left Last MM</th><th>Connected (ADC)</th><th>Cutoff (LM Hub)</th>
+          <th>Hub Received</th><th>Shipment Hub Date</th><th>Delay Remark</th>
+        </tr></thead><tbody id="tableBody"></tbody></table>
+      </div>
+      <div class="pg">
+        <span id="pageInfo"></span>
+        <button class="btn" id="prevBtn">← Prev</button>
+        <button class="btn" id="nextBtn">Next →</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+let allData=[],filteredData=[],currentPage=1;
+const PAGE=50;
+let COLS={};
+
+const REMARKS=['Not Connected by ADC','Delay in connection by ADC','Late Inscan at LM HUB','Design Issue','On Time'];
+const RCOLORS=['#E24B4A','#BA7517','#185FA5','#0F6E56','#3B6D11'];
+const BCLS=['b-red','b-amber','b-blue','b-teal','b-gray'];
+
+function findCol(sample,candidates){
+  const keys=Object.keys(sample);
+  for(const c of candidates){const f=keys.find(k=>k.trim().toLowerCase()===c.trim().toLowerCase());if(f)return f;}
+  for(const c of candidates){const f=keys.find(k=>k.trim().toLowerCase().includes(c.trim().toLowerCase()));if(f)return f;}
+  return null;
+}
+
+function detectCols(s){
+  COLS={
+    awb:        findCol(s,['awb_number','awb','AWB']),
+    lpt:        findCol(s,['LPT','lpt','LPT Date','lpt_date']),
+    dc:         findCol(s,['destination_dc','DC','Destination DC','ADC']),
+    hub:        findCol(s,['destination_hub','Destination Hub','dest_hub']),
+    zone:       findCol(s,['zone','Zone','ZONE']),
+    pod:        findCol(s,['pod_zone','POD','pod','Pod']),
+    intransit:  findCol(s,['intransit_from_last_mm_facility']),
+    dcIntransit:findCol(s,['mani_dest_dc_intransit_time']),
+    hubRcv:     findCol(s,['mani_received_at_hub_time']),
+    shipHub:    findCol(s,['shipmnent_received_at_hub_date','shipment_received_at_hub_date']),
+    cutoff:     findCol(s,['jit_cut_off_lpt','STD For LM Hub','std_for_lm_hub','STD for LM Hub']),
+    remark:     findCol(s,['Delay_Remark','Delay Remark','delay_remark']),
+  };
+  const dbg=document.getElementById('debugInfo');
+  dbg.style.display='block';
+  dbg.textContent='Column mapping → '+JSON.stringify(COLS);
+}
+
+function gv(r,c){if(!c||r[c]===null||r[c]===undefined)return '';return r[c];}
+function isBlank(v){return v===null||v===undefined||v===''||(typeof v==='string'&&!v.trim());}
+
+function parseDT(val){
+  if(isBlank(val)&&val!==0)return null;
+  if(val instanceof Date)return isNaN(val.getTime())?null:val;
+  if(typeof val==='number'){
+    if(val===0)return null;
+    try{const d=XLSX.SSF.parse_date_code(val);if(d&&d.y>1990&&d.y<2100)return new Date(d.y,d.m-1,d.d,d.H||0,d.M||0,d.S||0);}catch(e){}
+    return null;
+  }
+  const s=String(val).trim();if(!s)return null;
+  const d=new Date(s);
+  return(!isNaN(d.getTime())&&d.getFullYear()>1990&&d.getFullYear()<2100)?d:null;
+}
+
+function sameDate(a,b){return a&&b&&a.getFullYear()===b.getFullYear()&&a.getMonth()===b.getMonth()&&a.getDate()===b.getDate();}
+
+function fmtDT(val){
+  const d=parseDT(val);if(!d)return '';
+  return d.toLocaleDateString('en-IN',{day:'2-digit',month:'short',year:'2-digit'})+' '+
+    d.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',hour12:false});
+}
+
+function getRemark(row){
+  if(COLS.remark){const e=gv(row,COLS.remark);if(e&&e!=='')return e;}
+  const intransit   =parseDT(gv(row,COLS.intransit));
+  const dcIntransit =parseDT(gv(row,COLS.dcIntransit));
+  const hubRcv      =parseDT(gv(row,COLS.hubRcv));
+  const shipHub     =parseDT(gv(row,COLS.shipHub));
+  const cutoff      =parseDT(gv(row,COLS.cutoff));
+  const lpt         =parseDT(gv(row,COLS.lpt));
+  if(!dcIntransit&&!hubRcv) return 'Not Connected by ADC';
+  if(intransit&&cutoff){const p30=new Date(intransit.getTime()+30*60000);if(p30>cutoff)return 'Delay in connection by ADC';}
+  if(!hubRcv&&!shipHub) return 'Late Inscan at LM HUB';
+  if(hubRcv&&lpt&&sameDate(hubRcv,lpt)&&(hubRcv.getHours()>10||(hubRcv.getHours()===10&&hubRcv.getMinutes()>0))) return 'Design Issue';
+  return 'On Time';
+}
+
+const dropZone=document.getElementById('dropZone');
+const fileInput=document.getElementById('fileInput');
+dropZone.addEventListener('click',()=>fileInput.click());
+dropZone.addEventListener('dragover',e=>{e.preventDefault();dropZone.classList.add('drag')});
+dropZone.addEventListener('dragleave',()=>dropZone.classList.remove('drag'));
+dropZone.addEventListener('drop',e=>{e.preventDefault();dropZone.classList.remove('drag');processFile(e.dataTransfer.files[0])});
+fileInput.addEventListener('change',e=>processFile(e.target.files[0]));
+
+function processFile(file){
+  if(!file)return;
+  document.getElementById('uploadMsg').textContent='Loading…';
+  document.getElementById('uploadStatus').style.display='inline-flex';
+  const reader=new FileReader();
+  reader.onload=e=>{
+    const wb=XLSX.read(e.target.result,{type:'array',cellDates:true});
+    const ws=wb.Sheets[wb.SheetNames[0]];
+    const raw=XLSX.utils.sheet_to_json(ws,{defval:''});
+    if(!raw.length){alert('No data found');return;}
+    detectCols(raw[0]);
+    allData=raw.map(r=>({...r,_remark:getRemark(r)}));
+    populateFilters();
+    applyFilters();
+    document.getElementById('main').style.display='block';
+    document.getElementById('uploadMsg').textContent=file.name+' — '+allData.length.toLocaleString()+' rows loaded';
+  };
+  reader.readAsArrayBuffer(file);
+}
+
+function populateFilters(){
+  const fill=(id,col)=>{
+    if(!col)return;
+    const vals=[...new Set(allData.map(r=>String(gv(r,col)||'').trim()).filter(Boolean))].sort();
+    const sel=document.getElementById(id);
+    sel.innerHTML='<option value="">All '+id.replace('Filter','s')+'</option>';
+    vals.forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v;sel.appendChild(o)});
+  };
+  fill('dcFilter',COLS.dc);fill('zoneFilter',COLS.zone);fill('podFilter',COLS.pod);
+}
+
+['remarkFilter','dcFilter','zoneFilter','podFilter'].forEach(id=>
+  document.getElementById(id).addEventListener('change',applyFilters));
+
+function applyFilters(){
+  const rf=document.getElementById('remarkFilter').value;
+  const df=document.getElementById('dcFilter').value;
+  const zf=document.getElementById('zoneFilter').value;
+  const pf=document.getElementById('podFilter').value;
+  filteredData=allData.filter(r=>
+    (!rf||r._remark===rf)&&
+    (!df||String(gv(r,COLS.dc)||'').trim()===df)&&
+    (!zf||String(gv(r,COLS.zone)||'').trim()===zf)&&
+    (!pf||String(gv(r,COLS.pod)||'').trim()===pf)
+  );
+  currentPage=1;
+  renderAll();
+}
+
+function countR(arr){const c={};REMARKS.forEach(r=>c[r]=0);arr.forEach(r=>c[r._remark]=(c[r._remark]||0)+1);return c;}
+
+function makeBars(el,rows){
+  const max=Math.max(...rows.map(r=>r.count),1);
+  el.innerHTML=rows.length?rows.map(r=>`
+    <div class="bar-row">
+      <div class="bar-label" title="${r.label}">${r.label}</div>
+      <div class="bar-track"><div class="bar-fill" style="width:${Math.round(r.count/max*100)}%;background:${r.color||'#378ADD'}"></div></div>
+      <div class="bar-count">${r.count.toLocaleString()}</div>
+      <div class="bar-pct">${r.pct}%</div>
+    </div>`).join(''):'<div class="empty">No data</div>';
+}
+
+function groupByField(col){
+  const m={};
+  allData.forEach(r=>{
+    const g=String(gv(r,col)||'(blank)').trim()||'(blank)';
+    if(!m[g])m[g]={total:0,counts:{}};
+    m[g].total++;
+    m[g].counts[r._remark]=(m[g].counts[r._remark]||0)+1;
+  });
+  return Object.entries(m).sort((a,b)=>b[1].total-a[1].total);
+}
+
+function renderGroupTable(sorted,tbodyId,total){
+  document.getElementById(tbodyId).innerHTML=sorted.map(([g,v])=>{
+    const d=v.total-(v.counts['On Time']||0);
+    return`<tr>
+      <td title="${g}">${g}</td><td>${v.total.toLocaleString()}</td>
+      <td>${(v.counts['Not Connected by ADC']||0).toLocaleString()}</td>
+      <td>${(v.counts['Delay in connection by ADC']||0).toLocaleString()}</td>
+      <td>${(v.counts['Late Inscan at LM HUB']||0).toLocaleString()}</td>
+      <td>${(v.counts['Design Issue']||0).toLocaleString()}</td>
+      <td>${(v.counts['On Time']||0).toLocaleString()}</td>
+      <td><strong>${(d/v.total*100).toFixed(1)}%</strong></td>
+      <td>${(d/total*100).toFixed(1)}%</td>
+    </tr>`;
+  }).join('');
+}
+
+function renderAll(){
+  const c=countR(filteredData);
+  const total=filteredData.length||1;
+  const allTotal=allData.length||1;
+
+  document.getElementById('statsGrid').innerHTML=[
+    {label:'Total Shipments',val:filteredData.length,cls:'',sub:'in dataset'},
+    {label:'Not Connected',val:c['Not Connected by ADC'],cls:'s-red',sub:((c['Not Connected by ADC']/total)*100).toFixed(1)+'% of total'},
+    {label:'ADC Delay',val:c['Delay in connection by ADC'],cls:'s-amber',sub:((c['Delay in connection by ADC']/total)*100).toFixed(1)+'% of total'},
+    {label:'Late Inscan',val:c['Late Inscan at LM HUB'],cls:'s-blue',sub:((c['Late Inscan at LM HUB']/total)*100).toFixed(1)+'% of total'},
+    {label:'Design Issue',val:c['Design Issue'],cls:'s-teal',sub:((c['Design Issue']/total)*100).toFixed(1)+'% of total'},
+    {label:'On Time',val:c['On Time'],cls:'s-green',sub:((c['On Time']/total)*100).toFixed(1)+'% of total'},
+  ].map(i=>`<div class="stat-card"><div class="stat-label">${i.label}</div><div class="stat-value ${i.cls}">${i.val.toLocaleString()}</div><div class="stat-sub">${i.sub}</div></div>`).join('');
+
+  makeBars(document.getElementById('overviewBars'),
+    REMARKS.map((r,i)=>({label:r,count:c[r]||0,pct:((c[r]||0)/total*100).toFixed(1),color:RCOLORS[i]})));
+
+  document.getElementById('logicPills').innerHTML=[
+    {cls:'lp-red',k:'L1 — Not Connected by ADC',v:'mani_dest_dc_intransit_time AND mani_received_at_hub_time both null'},
+    {cls:'lp-amber',k:'L2 — Delay in connection by ADC',v:'intransit_from_last_mm_facility + 30 min > jit_cut_off_lpt (STD for LM Hub)'},
+    {cls:'lp-blue',k:'L3 — Late Inscan at LM HUB',v:'Connected on time; mani_received_at_hub_time AND shipment_received_at_hub_date both null'},
+    {cls:'lp-teal',k:'L4 — Design Issue',v:'mani_received_at_hub_time > 10:00 AM on LPT date'},
+  ].map(i=>`<div class="logic-pill ${i.cls}"><strong>${i.k}</strong><span>${i.v}</span></div>`).join('');
+
+  const dcG=groupByField(COLS.dc);
+  makeBars(document.getElementById('top10DelayBars'),dcG.map(([l,v])=>{const d=v.total-(v.counts['On Time']||0);return{label:l,count:d,pct:(d/allTotal*100).toFixed(1),color:'#E24B4A'}}).sort((a,b)=>b.count-a.count).slice(0,10));
+  makeBars(document.getElementById('top10FreqBars'),dcG.map(([l,v])=>({label:l,count:v.total,pct:(v.total/allTotal*100).toFixed(1),color:'#378ADD'})).sort((a,b)=>b.count-a.count).slice(0,10));
+  renderGroupTable(dcG.slice(0,10),'top10Tbody',allTotal);
+
+  const zG=groupByField(COLS.zone);
+  makeBars(document.getElementById('zoneBars'),zG.map(([g,v])=>{const d=v.total-(v.counts['On Time']||0);return{label:g,count:d,pct:(d/allTotal*100).toFixed(1),color:'#BA7517'}}).filter(r=>r.count>0));
+  renderGroupTable(zG,'zoneTbody',allTotal);
+
+  const pG=groupByField(COLS.pod);
+  makeBars(document.getElementById('podBars'),pG.map(([g,v])=>{const d=v.total-(v.counts['On Time']||0);return{label:g,count:d,pct:(d/allTotal*100).toFixed(1),color:'#534AB7'}}).filter(r=>r.count>0));
+  renderGroupTable(pG,'podTbody',allTotal);
+
+  renderTable();
+}
+
+function renderTable(){
+  const start=(currentPage-1)*PAGE;
+  const page=filteredData.slice(start,start+PAGE);
+  const tbody=document.getElementById('tableBody');
+  if(!filteredData.length){tbody.innerHTML='<tr><td colspan="12" class="empty">No data matches filters</td></tr>';return;}
+  tbody.innerHTML=page.map(r=>{
+    const ri=REMARKS.indexOf(r._remark);
+    return`<tr>
+      <td title="${gv(r,COLS.awb)}">${String(gv(r,COLS.awb)).slice(0,14)||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.lpt))||'—'}</td>
+      <td title="${gv(r,COLS.dc)}">${gv(r,COLS.dc)||'—'}</td>
+      <td title="${gv(r,COLS.hub)}">${gv(r,COLS.hub)||'—'}</td>
+      <td>${gv(r,COLS.zone)||'—'}</td>
+      <td>${gv(r,COLS.pod)||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.intransit))||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.dcIntransit))||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.cutoff))||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.hubRcv))||'—'}</td>
+      <td>${fmtDT(gv(r,COLS.shipHub))||'—'}</td>
+      <td><span class="badge ${BCLS[ri>=0?ri:4]}">${r._remark}</span></td>
+    </tr>`;
+  }).join('');
+  const t=filteredData.length;
+  document.getElementById('pageInfo').textContent=`${start+1}–${Math.min(start+PAGE,t)} of ${t.toLocaleString()}`;
+  document.getElementById('rowCount').textContent=`${t.toLocaleString()} rows`;
+  document.getElementById('prevBtn').disabled=currentPage===1;
+  document.getElementById('nextBtn').disabled=start+PAGE>=t;
+}
+
+document.getElementById('prevBtn').addEventListener('click',()=>{currentPage--;renderTable();});
+document.getElementById('nextBtn').addEventListener('click',()=>{currentPage++;renderTable();});
+
+document.getElementById('downloadBtn').addEventListener('click',()=>{
+  if(!filteredData.length)return;
+  const out=filteredData.map(r=>{const o={...r};o['Delay_Remark']=r._remark;delete o._remark;return o;});
+  const ws=XLSX.utils.json_to_sheet(out);
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,ws,'LPT Attribution');
+  XLSX.writeFile(wb,'LPT_Attribution_Output.xlsx');
+});
+
+function showTab(btn,id){
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('tab-'+id).classList.add('active');
+}
+</script>
+</body>
+</html>
